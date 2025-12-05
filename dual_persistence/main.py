@@ -37,11 +37,24 @@ class BulkPayload(BaseModel):
     items: List[DataPayload] = Field(..., max_items=1000)
 
 
+# In main.py
 async def mysql_bulk_insert(cur, mongo_ids, names, payloads, timestamps):
+    
+    # Original line:
+    # list(zip(mongo_ids, names, [json.dumps(p) for p in payloads], timestamps))
+
+    # CORRECTED LINE: Use .decode('utf-8') on the orjson output
+    data_for_batch = list(zip(
+        mongo_ids, 
+        names, 
+        [json.dumps(p).decode('utf-8') for p in payloads], # Fixes the binary/JSON mismatch
+        timestamps
+    ))
+    
     await cur.executemany("""
         INSERT IGNORE INTO backup_table (mongo_id, name, payload, ts_utc)
         VALUES (%s, %s, %s, %s)
-    """, list(zip(mongo_ids, names, [json.dumps(p) for p in payloads], timestamps)))
+    """, data_for_batch)
 
 async def retry_with_backoff(func, *args, retries=5, base_delay=0.1):
     for attempt in range(retries):
